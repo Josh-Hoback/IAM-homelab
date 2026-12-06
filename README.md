@@ -1,6 +1,6 @@
 # IAM Home Lab: Active Directory Identity & Access Management
 
-**Joshua Hoback** · U.S. Army veteran · Journeyman electrician · CompTIA Security+ · Google Cybersecurity Professional Certificate
+**Joshua Hoback** · U.S. Army veteran · Journeyman electrician · CompTIA Security+ · Google Cybersecurity Professional Certificate · [LinkedIn](https://www.linkedin.com/in/joshua-hoback/)
 
 A hands-on identity and access management lab built from scratch in VirtualBox. It models a small company ("IAMLab Corp") on Windows Server 2025 Active Directory, synchronized to Microsoft Entra ID, and covers the core work of an IAM analyst: account lifecycle (joiner / mover / leaver), role-based access control, least-privilege delegation, password policy, Group Policy, security auditing, and hybrid identity. Nearly everything on-prem is automated in PowerShell.
 
@@ -347,5 +347,7 @@ The trades taught me to work from a plan, follow code, test before calling a job
 - CompTIA Security+ (SY0-701), November 2026
 - Google Cybersecurity Professional Certificate (Coursera)
 - *In progress:* Microsoft SC-900 (Security, Compliance, and Identity Fundamentals)
+
+**Contact:** [linkedin.com/in/joshua-hoback](https://www.linkedin.com/in/joshua-hoback/)
 
 *Lab built November–December 2026.*
