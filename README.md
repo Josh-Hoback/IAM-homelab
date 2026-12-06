@@ -1,22 +1,33 @@
-# IAM Home Lab: Active Directory Identity & Access Management
+# IAM Home Lab: Hybrid Identity with Active Directory & Microsoft Entra ID
 
 **Joshua Hoback** · U.S. Army veteran · Journeyman electrician · CompTIA Security+ · Google Cybersecurity Professional Certificate · [LinkedIn](https://www.linkedin.com/in/joshua-hoback/)
 
 A hands-on identity and access management lab built from scratch in VirtualBox. It models a small company ("IAMLab Corp") on Windows Server 2025 Active Directory, synchronized to Microsoft Entra ID, and covers the core work of an IAM analyst: account lifecycle (joiner / mover / leaver), role-based access control, least-privilege delegation, password policy, Group Policy, security auditing, and hybrid identity. Nearly everything on-prem is automated in PowerShell.
 
-> **Status:** All seven phases complete: on-prem Active Directory (Phases 1–6) and hybrid identity with Microsoft Entra ID (Phase 7), including directory sync, self-service password reset with writeback, Conditional Access MFA, and SAML single sign-on. See [Roadmap](#roadmap) for next steps.
+**At a glance:** 3 VMs · 12-employee company · 11 security groups · 15 PowerShell scripts · 2 Conditional Access policies · 1 SAML application · 28 documented troubleshooting cases · built November–December 2026
+
+## Highlights
+- **Identity lifecycle automation.** PowerShell joiner, mover and leaver scripts. Movers lose old access before gaining new access; leavers are disabled, stripped of groups and logged to an audit file, and their cloud account is removed automatically at the next sync.
+- **Role-based access, proven end to end.** AGDLP groups drive NTFS permissions; tests from a domain-joined client show each role sees and changes only what it should.
+- **Least privilege.** Helpdesk can reset and unlock standard users only, using a separate admin account; admins get a stricter password policy.
+- **Cloud identity security.** Microsoft Entra Connect sync, self-service password reset with writeback to AD, Conditional Access MFA with a break-glass account, and SAML single sign-on restricted by group.
+- **Documented like production work.** Design decisions, a lab-vs-production comparison, and every problem hit along the way with its cause and fix.
+
+| Joiner / mover / leaver automation | Conditional Access MFA | SAML single sign-on |
+|:-:|:-:|:-:|
+| <img src="Screenshots/05-6-dc01-jml-joiner-mover-leaver-runs.png" width="280" alt="JML scripts running"> | <img src="Screenshots/07-5-dkim-mfa-number-match-prompt.png" width="280" alt="MFA number-match prompt"> | <img src="Screenshots/07-6-iamshowcase-saml-claims-jwalker.png" width="280" alt="SAML claims received by the app"> |
 
 ---
 
 ## Contents
 - [What this lab demonstrates](#what-this-lab-demonstrates)
+- [Skills and evidence](#skills-and-evidence)
 - [Environment](#environment)
 - [Architecture](#architecture)
 - [Build phases](#build-phases)
 - [Access model (AGDLP)](#access-model-agdlp)
 - [Cloud access model (Phase 7)](#cloud-access-model-phase-7)
 - [Scripts](#scripts)
-- [Skills and evidence](#skills-and-evidence)
 - [Key design decisions](#key-design-decisions)
 - [Troubleshooting log](#troubleshooting-log)
 - [Lab vs. production](#lab-vs-production)
@@ -40,6 +51,36 @@ A hands-on identity and access management lab built from scratch in VirtualBox. 
 | **Conditional Access & MFA** | Security defaults replaced with Conditional Access: MFA required for all users and legacy authentication blocked, rolled out via Report-only and What If, with a cloud-only break-glass account excluded. |
 | **Application SSO (SAML)** | Non-gallery enterprise application federated with SAML 2.0, access restricted to a single synced role group; unassigned users are refused a token (AADSTS50105). |
 | **Infrastructure** | AD DS forest, AD-integrated DNS with forwarder and reverse zone, authorized DHCP, domain-joined Windows 11 client, domain-joined member server. |
+
+---
+
+## Skills and evidence
+
+| Skill | Evidence |
+|---|---|
+| AD forest and domain deployment | [Get-ADForest](Screenshots/03-dc01-get-adforest.png) · [Get-ADDomain](Screenshots/03-dc01-get-addomain.png) |
+| DC networking and DNS | [Static IP](Screenshots/03-dc01-ipconfig-static-ip.png) · [DNS zones, forwarder, DHCP authorized](Screenshots/03-dc01-dns-zones-forwarder-dhcp-authorized.png) |
+| DHCP and licensing | [Scope and license status](Screenshots/04-dc01-dhcp-scope-and-license-status.png) |
+| Domain join | [Client network config](Screenshots/04-client01-ipconfig-whoami-domain.png) · [DC locator and ping](Screenshots/04-client01-nltest-and-ping-dc01.png) · [Settings › About](Screenshots/04-client01-settings-about-domain-joined.png) · [System properties](Screenshots/04-client01-system-properties-domain.png) · [Sign-in screen](Screenshots/04-client01-domain-sign-in-screen.png) |
+| OU design | [OU list and redircmp](Screenshots/05-1-dc01-redircmp-and-ou-list.png) · [CLIENT01 in Workstations](Screenshots/05-1-dc01-aduc-client01-in-workstations-ou.png) |
+| User provisioning | [Verification table](Screenshots/05-2-dc01-user-verification-table.png) · [HR users](Screenshots/05-2-dc01-aduc-hr-department-users.png) · [Organization tab](Screenshots/05-2-dc01-dkim-organization-tab.png) · [Direct reports](Screenshots/05-2-dc01-mlopez-direct-reports.png) · [Forced password change](Screenshots/05-2-client01-forced-password-change.png) |
+| AGDLP / RBAC | [Nested membership check](Screenshots/05-3-dc01-agdlp-nested-membership-check.png) |
+| File access control | [Finance NTFS permissions](Screenshots/05-4-dc01-finance-ntfs-permissions.png) · [Access denied for HR user](Screenshots/05-4-client01-dkim-denied-finance-share.png) |
+| Least-privilege delegation | [Helpdesk ACL entries](Screenshots/05-5-dc01-helpdesk-delegation-acl.png) |
+| Joiner / mover / leaver | [Script runs](Screenshots/05-6-dc01-jml-joiner-mover-leaver-runs.png) · [Leaver audit record](Screenshots/05-6-dc01-leaver-audit-csv-and-disabled-account.png) |
+| Lockout policy | [Locked account and event 4740](Screenshots/06-1-dc01-lockout-search-and-event-4740.png) |
+| Fine-grained password policy | [PSO-Admins and rejected short password](Screenshots/06-2-dc01-pso-admins-short-password-rejected.png) |
+| Group Policy | [gpresult for a standard user](Screenshots/06-3-client01-gpresult-dkim-user-gpo.png) |
+| Auditing and investigation | [Audit policy](Screenshots/06-4-dc01-auditpol-success-failure.png) · [Investigation report](Screenshots/06-4-dc01-audit-investigation-report.png) |
+| Member server build | [SYNC01 static IP](Screenshots/07-1-sync01-ipconfig-static-ip.png) |
+| Cloud-ready UPNs | [Daniel's UPN on the tenant suffix](Screenshots/07-2-dc01-dkim-cloud-upn-suffix.png) |
+| Directory synchronization | [Synced users (on-prem sync: Yes)](Screenshots/07-3-entra-synced-users-on-prem-sync-yes.png) · [Tenant overview after first sync](Screenshots/07-3-entra-overview-13-users-14-groups.png) · [Entra Connect enabled, Entra ID P1](Screenshots/07-4-entra-connect-enabled-p1.png) |
+| Password hash sync | [Synced user signing in to My Account with the on-prem password](Screenshots/07-4-myaccount-dkim-signin-password-hash-sync.png) |
+| Hybrid offboarding | [User removed after leaver script + sync](Screenshots/07-4-entra-users-after-leaver-sync.png) · [Leaver in Entra Deleted users (30-day restore)](Screenshots/07-4-entra-deleted-users-thorvat.png) |
+| Sync health | [Full sync cycle, all steps successful](Screenshots/07-5-sync01-full-sync-all-success.png) |
+| Self-service password reset | [Authenticator registered for a pilot user](Screenshots/07-5-mysignins-lnovak-authenticator-registered.png) · [Password reset completed in the cloud](Screenshots/07-5-sspr-lnovak-password-reset-success.png) |
+| Conditional Access MFA | [Number-matching MFA prompt](Screenshots/07-5-dkim-mfa-number-match-prompt.png) · [Sign-in logs: Conditional Access success, MFA required](Screenshots/07-5-entra-dkim-signin-logs-ca-mfa.png) |
+| SAML single sign-on | [Claims received by the app, including MFA](Screenshots/07-6-iamshowcase-saml-claims-jwalker.png) · [Issuer, audience restriction, SHA-256 signature](Screenshots/07-6-iamshowcase-saml-issuer-audience.png) · [Unassigned user refused (AADSTS50105)](Screenshots/07-6-entra-saml-dkim-blocked-aadsts50105.png) |
 
 ---
 
@@ -207,36 +248,6 @@ Example usage:
 
 ---
 
-## Skills and evidence
-
-| Skill | Evidence |
-|---|---|
-| AD forest and domain deployment | [Get-ADForest](Screenshots/03-dc01-get-adforest.png) · [Get-ADDomain](Screenshots/03-dc01-get-addomain.png) |
-| DC networking and DNS | [Static IP](Screenshots/03-dc01-ipconfig-static-ip.png) · [DNS zones, forwarder, DHCP authorized](Screenshots/03-dc01-dns-zones-forwarder-dhcp-authorized.png) |
-| DHCP and licensing | [Scope and license status](Screenshots/04-dc01-dhcp-scope-and-license-status.png) |
-| Domain join | [Client network config](Screenshots/04-client01-ipconfig-whoami-domain.png) · [DC locator and ping](Screenshots/04-client01-nltest-and-ping-dc01.png) · [Settings › About](Screenshots/04-client01-settings-about-domain-joined.png) · [System properties](Screenshots/04-client01-system-properties-domain.png) · [Sign-in screen](Screenshots/04-client01-domain-sign-in-screen.png) |
-| OU design | [OU list and redircmp](Screenshots/05-1-dc01-redircmp-and-ou-list.png) · [CLIENT01 in Workstations](Screenshots/05-1-dc01-aduc-client01-in-workstations-ou.png) |
-| User provisioning | [Verification table](Screenshots/05-2-dc01-user-verification-table.png) · [HR users](Screenshots/05-2-dc01-aduc-hr-department-users.png) · [Organization tab](Screenshots/05-2-dc01-dkim-organization-tab.png) · [Direct reports](Screenshots/05-2-dc01-mlopez-direct-reports.png) · [Forced password change](Screenshots/05-2-client01-forced-password-change.png) |
-| AGDLP / RBAC | [Nested membership check](Screenshots/05-3-dc01-agdlp-nested-membership-check.png) |
-| File access control | [Finance NTFS permissions](Screenshots/05-4-dc01-finance-ntfs-permissions.png) · [Access denied for HR user](Screenshots/05-4-client01-dkim-denied-finance-share.png) |
-| Least-privilege delegation | [Helpdesk ACL entries](Screenshots/05-5-dc01-helpdesk-delegation-acl.png) |
-| Joiner / mover / leaver | [Script runs](Screenshots/05-6-dc01-jml-joiner-mover-leaver-runs.png) · [Leaver audit record](Screenshots/05-6-dc01-leaver-audit-csv-and-disabled-account.png) |
-| Lockout policy | [Locked account and event 4740](Screenshots/06-1-dc01-lockout-search-and-event-4740.png) |
-| Fine-grained password policy | [PSO-Admins and rejected short password](Screenshots/06-2-dc01-pso-admins-short-password-rejected.png) |
-| Group Policy | [gpresult for a standard user](Screenshots/06-3-client01-gpresult-dkim-user-gpo.png) |
-| Auditing and investigation | [Audit policy](Screenshots/06-4-dc01-auditpol-success-failure.png) · [Investigation report](Screenshots/06-4-dc01-audit-investigation-report.png) |
-| Member server build | [SYNC01 static IP](Screenshots/07-1-sync01-ipconfig-static-ip.png) |
-| Cloud-ready UPNs | [Daniel's UPN on the tenant suffix](Screenshots/07-2-dc01-dkim-cloud-upn-suffix.png) |
-| Directory synchronization | [Synced users (on-prem sync: Yes)](Screenshots/07-3-entra-synced-users-on-prem-sync-yes.png) · [Tenant overview after first sync](Screenshots/07-3-entra-overview-13-users-14-groups.png) · [Entra Connect enabled, Entra ID P1](Screenshots/07-4-entra-connect-enabled-p1.png) |
-| Password hash sync | [Synced user signing in to My Account with the on-prem password](Screenshots/07-4-myaccount-dkim-signin-password-hash-sync.png) |
-| Hybrid offboarding | [User removed after leaver script + sync](Screenshots/07-4-entra-users-after-leaver-sync.png) · [Leaver in Entra Deleted users (30-day restore)](Screenshots/07-4-entra-deleted-users-thorvat.png) |
-| Sync health | [Full sync cycle, all steps successful](Screenshots/07-5-sync01-full-sync-all-success.png) |
-| Self-service password reset | [Authenticator registered for a pilot user](Screenshots/07-5-mysignins-lnovak-authenticator-registered.png) · [Password reset completed in the cloud](Screenshots/07-5-sspr-lnovak-password-reset-success.png) |
-| Conditional Access MFA | [Number-matching MFA prompt](Screenshots/07-5-dkim-mfa-number-match-prompt.png) · [Sign-in logs: Conditional Access success, MFA required](Screenshots/07-5-entra-dkim-signin-logs-ca-mfa.png) |
-| SAML single sign-on | [Claims received by the app, including MFA](Screenshots/07-6-iamshowcase-saml-claims-jwalker.png) · [Issuer, audience restriction, SHA-256 signature](Screenshots/07-6-iamshowcase-saml-issuer-audience.png) · [Unassigned user refused (AADSTS50105)](Screenshots/07-6-entra-saml-dkim-blocked-aadsts50105.png) |
-
----
-
 ## Key design decisions
 
 - **`.internal` for the domain name.** It is reserved by ICANN for private use, so it can never collide with a public domain. `.local` conflicts with multicast DNS. In production the preferred choice is a subdomain of an owned domain (e.g. `ad.company.com`).
@@ -264,36 +275,43 @@ Example usage:
 
 ## Troubleshooting log
 
+**Identity, directory and cloud**
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Entra connector Delta Import kept returning `stopped-server-down` | Connector left in a bad state after SYNC01 started without DNS | Ruled out Conditional Access (still failed in Report-only) and the Server 2025 large-group sync issue (not applicable). Restarted SYNC01 with DC01 up and ran an Initial (full) sync cycle: all steps succeeded |
+| Same-day SSPR would be refused after an admin reset | Writeback enforces on-prem policy, including the 1-day minimum password age | Temporarily set MinPasswordAge to 0 for the test, then restored it |
+| SSPR page: "No agents capable of password writeback" | Writeback not enabled on the Entra Connect server | Re-ran Entra Connect → Customize synchronization options → enabled Password writeback; confirmed with `Get-ADSyncAADPasswordResetConfiguration` |
+| `Set-ADSyncPasswordWritebackPermissions` failed: dsacls.exe not found | AD DS command-line tools not installed on SYNC01 | Installed `RSAT-ADDS-Tools`, reran the cmdlet |
+| Sync failed: "remote name could not be resolved: login.microsoftonline.com" | DC01, SYNC01's only DNS server, was powered off | Boot order: DC01 first, then member servers. Did not add a public DNS server to the member server |
+| `gpresult` as a standard user didn't show the computer GPO | Standard users can't read computer-scope RSoP data | Ran `gpresult /r /scope computer` from an elevated admin session |
+| Domain sign-in failed after join | Unclear whether the join succeeded | Signed in as `.\localadmin`, confirmed membership with `Get-CimInstance Win32_ComputerSystem`, then signed in with the full `IAMLAB\Administrator` name |
+| Group license assignment not available in the Entra portal | License management moved to the Microsoft 365 admin center; Graph PowerShell attempt failed on the host | Assigned licenses directly to users in the M365 admin center. Group-based licensing remains on the roadmap |
+| Entra portal showed one user and "Entra Connect disabled" | Browser was signed in to a personal account's default directory, not the lab tenant | Signed in as the tenant admin; created a dedicated Edge profile for lab work |
+| SAML Toolkit test site returned "403 – web app is stopped" | Third-party test site offline | Built a non-gallery enterprise application against the IAMShowcase SAML test service provider instead |
+| Entra Connect listed the tenant UPN suffix as "Not Added" | Wizard labeling for the tenant's initial `onmicrosoft.com` domain | Confirmed the suffix matched exactly; continued. Users receive the same `onmicrosoft.com` UPN either way |
+| Sign-in logs showed "Interrupted" with error 50140 | The "Stay signed in?" prompt, not a failure | Each interrupted entry is followed by a successful one |
+| Test user's initial password rejected | Password typed into a hidden prompt days earlier didn't match | Admin reset on-prem; password hash sync delivered it to the cloud in about 2 minutes |
+| SYNC01: DNS requests to DC01 timing out | DC01's DNS not answering at the time | Isolated with `ping` and targeted `nslookup`, checked DC01 health and the DNS service, retested until clean. Also added the missing PTR record for DC01 |
+| DC froze in the Server Manager DHCP post-install wizard | Server Manager hang under heavy virtualization load | Reset the VM, finished DHCP configuration in PowerShell, cleared the flag via registry, disabled Server Manager auto-start |
+| `nslookup` returned "Non-existent domain" | Typo in the query (`iamlab.interval`) | Verified the real name with `Get-ADDomain` before deciding whether to rebuild |
+| `nslookup` showed "Server: UnKnown, Address ::1" | No reverse record for the IPv6 loopback | Cosmetic only. Created a reverse lookup zone for 10.10.10.0/24 as good practice |
+| Sign-in logs empty right after testing | Normal reporting delay (5–15 minutes) | Waited and refreshed |
+
+**Lab environment and tooling**
+
 | Problem | Cause | Fix |
 |---|---|---|
 | VM reported "no bootable device" | Missed the short EFI "press any key to boot from CD" window | Pressed a key immediately at boot; confirmed optical drive first in boot order |
 | Black screen after Windows Server install | Graphics settings (3D acceleration) | Switched to VBoxSVGA, 128 MB video memory, 3D acceleration off |
 | Promotion reboot appeared hung | Long first boot of a new DC under Hyper-V | Checked disk activity, then forced restart. Snapshot available as a fallback |
-| `nslookup` returned "Non-existent domain" | Typo in the query (`iamlab.interval`) | Verified the real name with `Get-ADDomain` before deciding whether to rebuild |
-| `nslookup` showed "Server: UnKnown, Address ::1" | No reverse record for the IPv6 loopback | Cosmetic only. Created a reverse lookup zone for 10.10.10.0/24 as good practice |
-| Domain sign-in failed after join | Unclear whether the join succeeded | Signed in as `.\localadmin`, confirmed membership with `Get-CimInstance Win32_ComputerSystem`, then signed in with the full `IAMLAB\Administrator` name |
-| DC froze in the Server Manager DHCP post-install wizard | Server Manager hang under heavy virtualization load | Reset the VM, finished DHCP configuration in PowerShell, cleared the flag via registry, disabled Server Manager auto-start |
 | Recurring VM freezes (green turtle icon) | VirtualBox running on the Hyper-V platform because Memory Integrity is on | Kept Memory Integrity enabled. Raised DC RAM to 6 GB, reduced background load, snapshotted after each step |
-| `gpresult` as a standard user didn't show the computer GPO | Standard users can't read computer-scope RSoP data | Ran `gpresult /r /scope computer` from an elevated admin session |
 | Script wouldn't run | File name contains spaces | Called it with the call operator: `& "C:\path\6a. New-Joiner.ps1"` |
 | Saved script was actually `.ps1.txt` | Notepad default plus hidden file extensions | Saved as "All files", enabled "File name extensions" in Explorer |
 | Azure free account: "not eligible" | Free-offer eligibility checks (one free account per person, based on identity details) | Used a Microsoft 365 Business Premium trial instead, which creates its own tenant and includes Entra ID P1. Turned off recurring billing immediately |
 | Microsoft sign-up stalled on "Google Password Manager can't be reached" | Chrome intercepting a passkey prompt | Completed sign-up in Edge |
-| SYNC01: "Destination host unreachable" from its own IP | New VM's adapter defaulted to NAT instead of NAT Network | Reattached the adapter to the `IAMLab` NAT Network |
-| SYNC01: DNS requests to DC01 timing out | DC01's DNS not answering at the time | Isolated with `ping` and targeted `nslookup`, checked DC01 health and the DNS service, retested until clean. Also added the missing PTR record for DC01 |
-| Entra portal showed one user and "Entra Connect disabled" | Browser was signed in to a personal account's default directory, not the lab tenant | Signed in as the tenant admin; created a dedicated Edge profile for lab work |
 | Sign-in failed with "state mismatch" | Conflicting cookies from the previous account session | Fresh InPrivate session |
-| Entra Connect listed the tenant UPN suffix as "Not Added" | Wizard labeling for the tenant's initial `onmicrosoft.com` domain | Confirmed the suffix matched exactly; continued. Users receive the same `onmicrosoft.com` UPN either way |
-| Group license assignment not available in the Entra portal | License management moved to the Microsoft 365 admin center; Graph PowerShell attempt failed on the host | Assigned licenses directly to users in the M365 admin center. Group-based licensing remains on the roadmap |
-| SSPR page: "No agents capable of password writeback" | Writeback not enabled on the Entra Connect server | Re-ran Entra Connect → Customize synchronization options → enabled Password writeback; confirmed with `Get-ADSyncAADPasswordResetConfiguration` |
-| `Set-ADSyncPasswordWritebackPermissions` failed: dsacls.exe not found | AD DS command-line tools not installed on SYNC01 | Installed `RSAT-ADDS-Tools`, reran the cmdlet |
-| Test user's initial password rejected | Password typed into a hidden prompt days earlier didn't match | Admin reset on-prem; password hash sync delivered it to the cloud in about 2 minutes |
-| Same-day SSPR would be refused after an admin reset | Writeback enforces on-prem policy, including the 1-day minimum password age | Temporarily set MinPasswordAge to 0 for the test, then restored it |
-| Sync failed: "remote name could not be resolved: login.microsoftonline.com" | DC01, SYNC01's only DNS server, was powered off | Boot order: DC01 first, then member servers. Did not add a public DNS server to the member server |
-| Entra connector Delta Import kept returning `stopped-server-down` | Connector left in a bad state after SYNC01 started without DNS | Ruled out Conditional Access (still failed in Report-only) and the Server 2025 large-group sync issue (not applicable). Restarted SYNC01 with DC01 up and ran an Initial (full) sync cycle: all steps succeeded |
-| SAML Toolkit test site returned "403 – web app is stopped" | Third-party test site offline | Built a non-gallery enterprise application against the IAMShowcase SAML test service provider instead |
-| Sign-in logs empty right after testing | Normal reporting delay (5–15 minutes) | Waited and refreshed |
-| Sign-in logs showed "Interrupted" with error 50140 | The "Stay signed in?" prompt, not a failure | Each interrupted entry is followed by a successful one |
+| SYNC01: "Destination host unreachable" from its own IP | New VM's adapter defaulted to NAT instead of NAT Network | Reattached the adapter to the `IAMLab` NAT Network |
 
 ---
 
@@ -304,7 +322,8 @@ This is a learning environment, and some choices would differ in production:
 - **File shares on the DC.** Production would use a dedicated member file server.
 - **Evaluation licenses** (Server 180 days, Windows 11 90 days).
 - **Built-in Administrator used for setup.** Production would use named admin accounts, tiered administration, and a PAM solution.
-- **No backup strategy.** On-prem sign-ins (e.g. to CLIENT01) have no MFA; MFA is enforced for cloud sign-ins through Conditional Access.
+- **No backup strategy.** Production would back up AD (system state) and test restores.
+- **No MFA for on-prem sign-ins** (e.g. to CLIENT01). MFA is enforced for cloud sign-ins through Conditional Access.
 - **Single sync server.** Production would add a second Entra Connect server in staging mode for failover.
 - **Trial tenant** using the `onmicrosoft.com` domain rather than a verified company domain.
 - **One break-glass account using Authenticator.** Production guidance is two emergency access accounts with phishing-resistant MFA (FIDO2 security keys), plus alerting on any sign-in by them.
@@ -349,5 +368,3 @@ The trades taught me to work from a plan, follow code, test before calling a job
 - *In progress:* Microsoft SC-900 (Security, Compliance, and Identity Fundamentals)
 
 **Contact:** [linkedin.com/in/joshua-hoback](https://www.linkedin.com/in/joshua-hoback/)
-
-*Lab built November–December 2026.*
